@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Invalid `days` values now return a tool error instead of being silently clamped in
+  `get_recent_recovery`, `get_recent_sleep`, `get_recent_workouts`, `get_recent_cycles` and `get_trends`.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

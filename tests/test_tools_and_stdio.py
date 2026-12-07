@@ -12,6 +12,7 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 from whoop_mcp.client import TokenStore, WhoopClient
 from whoop_mcp.tools import register_tools
@@ -104,6 +105,45 @@ class ToolTests(unittest.TestCase):
     def test_limit_is_capped_at_whoop_maximum(self):
         self.call("get_recent_recovery", {"days": 7, "limit": 500})
         self.assertEqual(self.fake.calls[-1].url.params.get("limit"), "25")
+
+    def test_list_tools_reject_nonpositive_days_before_requesting_data(self):
+        for name in ("get_recent_recovery", "get_recent_sleep", "get_recent_workouts", "get_recent_cycles"):
+            for days in (0, -5):
+                with self.subTest(tool=name, days=days):
+                    self.fake.calls.clear()
+                    with self.assertRaisesRegex(ToolError, rf"days must be at least 1; got {days}"):
+                        self.call(name, {"days": days})
+                    self.assertEqual(self.fake.calls, [])
+
+    def test_trends_reject_out_of_range_days_before_requesting_data(self):
+        for days in (0, -5, 91, 365):
+            with self.subTest(days=days):
+                self.fake.calls.clear()
+                message = "at least 1" if days < 1 else "at most 90 days"
+                with self.assertRaisesRegex(ToolError, message) as caught:
+                    self.call("get_trends", {"days": days})
+                self.assertIn(str(days), str(caught.exception))
+                if days > 90:
+                    self.assertIn("next_token", str(caught.exception))
+                self.assertEqual(self.fake.calls, [])
+
+    def test_trends_accept_boundary_days(self):
+        for days in (1, 90):
+            with self.subTest(days=days):
+                result = self.call("get_trends", {"days": days})
+                self.assertEqual(result["window_days"], days)
+
+    def test_list_tools_keep_minimum_and_unbounded_valid_windows(self):
+        from datetime import datetime
+
+        for name in ("get_recent_recovery", "get_recent_sleep", "get_recent_workouts", "get_recent_cycles"):
+            for days in (1, 91):
+                with self.subTest(tool=name, days=days):
+                    result = self.call(name, {"days": days})
+                    self.assertIn("records", result)
+                    params = self.fake.calls[-1].url.params
+                    duration = datetime.fromisoformat(params["end"]) - datetime.fromisoformat(params["start"])
+                    self.assertEqual(duration.days, days)
 
     def test_trends_follow_every_page(self):
         out = self.call("get_trends", {"days": 30})

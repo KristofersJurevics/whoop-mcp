@@ -37,6 +37,17 @@ def window(days: int) -> tuple[str, str]:
     return _iso(start), _iso(end)
 
 
+def _check_days(days: int, maximum: int | None = None) -> int:
+    if days < 1:
+        raise ValueError(f"days must be at least 1; got {days}")
+    if maximum is not None and days > maximum:
+        raise ValueError(
+            f"get_trends covers at most {maximum} days; got {days}. "
+            f"Use {maximum}, or page older records with get_recent_* and next_token."
+        )
+    return days
+
+
 def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
     """Attach every WHOOP tool to the given FastMCP server."""
 
@@ -60,11 +71,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         spo2_percentage, skin_temp_celsius, and the cycle it belongs to.
 
         Args:
-            days: How many days back to fetch. Default 7.
+            days: How many days back to fetch, 1 or more. Default 7.
             limit: Records per page (WHOOP max is 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(RECOVERY, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -77,11 +88,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         sleep_efficiency_percentage, respiratory_rate, sleep_consistency_percentage.
 
         Args:
-            days: How many days back. Default 7.
+            days: How many days back, 1 or more. Default 7.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(SLEEP, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -94,11 +105,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         distance_meter, kilojoule, percent_recorded, zone_durations (HR zones).
 
         Args:
-            days: How many days back. Default 14.
+            days: How many days back, 1 or more. Default 14.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(WORKOUT, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -111,11 +122,11 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Use the cycle id with get_recovery_for_cycle to get that day's recovery.
 
         Args:
-            days: How many days back. Default 7.
+            days: How many days back, 1 or more. Default 7.
             limit: Records per page (WHOOP max 25). Default 25.
             next_token: Token from a previous call's next_token, to get the next page.
         """
-        start, end = window(days)
+        start, end = window(_check_days(days))
         return await whoop.page(CYCLE, start, end, limit, next_token)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -130,7 +141,7 @@ def register_tools(mcp: FastMCP, whoop: WhoopClient) -> None:
         Args:
             days: How many days back, 1 to 90. Default 30.
         """
-        days = max(1, min(days, 90))
+        days = _check_days(days, maximum=90)
         start, end = window(days)
         cap = days * 3 + 10
         return build_trends(
